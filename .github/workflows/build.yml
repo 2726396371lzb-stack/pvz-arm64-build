@@ -1,0 +1,39 @@
+
+name: Build Android ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK
+        run: |
+          sdkmanager --install "ndk;27.2.12479018"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+
+      - name: Extract and prepare source
+        run: |
+          mkdir src
+          unzip -q "$(find . -maxdepth 1 -name '*.zip' | head -n 1)" -d src
+          sed -i '/^群1091740590$/d' src/jni/植物大战僵尸.cpp
+          sed -i 's/LOCAL_MODULE := .*/LOCAL_MODULE := pvz_all/' src/jni/Android.mk
+
+      - name: Build ARM64
+        run: |
+          cd src
+          "$ANDROID_NDK_HOME/ndk-build"
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: pvz_all-arm64
+          path: src/libs/arm64-v8a/pvz_all
