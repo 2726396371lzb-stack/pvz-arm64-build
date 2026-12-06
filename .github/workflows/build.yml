@@ -10,30 +10,47 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
       - name: Install Android NDK
-        uses: android-actions/setup-android@v3
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27d
 
-      - name: Install NDK
+      - name: Extract source ZIP
         run: |
-          sdkmanager --install "ndk;27.2.12479018"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
-
-      - name: Extract and prepare source
-        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$ZIP_FILE"
           mkdir src
-          unzip -q "$(find . -maxdepth 1 -name '*.zip' | head -n 1)" -d src
-          sed -i '/^群1091740590$/d' src/jni/植物大战僵尸.cpp
-          sed -i 's/LOCAL_MODULE := .*/LOCAL_MODULE := pvz_all/' src/jni/Android.mk
+          unzip -q "$ZIP_FILE" -d src
+
+      - name: Prepare source
+        run: |
+          CPP_FILE=$(find src -type f -name '植物大战僵尸.cpp' -print -quit)
+          MK_FILE=$(find src -type f -name 'Android.mk' -print -quit)
+          APP_MK=$(find src -type f -name 'Application.mk' -print -quit)
+
+          test -n "$CPP_FILE"
+          test -n "$MK_FILE"
+          test -n "$APP_MK"
+
+          sed -i '/群1091740590/d' "$CPP_FILE"
+          sed -i 's/LOCAL_MODULE[[:space:]]*:=[[:space:]]*.*/LOCAL_MODULE := pvz_all/' "$MK_FILE"
+
+          echo "PROJECT_DIR=$(dirname "$(dirname "$MK_FILE")")" >> "$GITHUB_ENV"
+          echo "MK_FILE=$MK_FILE" >> "$GITHUB_ENV"
+          echo "APP_MK=$APP_MK" >> "$GITHUB_ENV"
 
       - name: Build ARM64
         run: |
-          cd src
-          "$ANDROID_NDK_HOME/ndk-build"
+          ndk-build \
+            NDK_PROJECT_PATH="$PROJECT_DIR" \
+            APP_BUILD_SCRIPT="$MK_FILE" \
+            NDK_APPLICATION_MK="$APP_MK"
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
           name: pvz_all-arm64
-          path: src/libs/arm64-v8a/pvz_all
+          path: src/**/libs/arm64-v8a/pvz_all
